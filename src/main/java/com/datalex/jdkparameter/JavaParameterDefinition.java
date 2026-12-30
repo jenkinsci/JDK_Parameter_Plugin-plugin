@@ -2,8 +2,8 @@ package com.datalex.jdkparameter;
 
 import hudson.Extension;
 import hudson.model.JDK;
-import hudson.model.ParameterDefinition;
 import hudson.model.ParameterValue;
+import hudson.model.SimpleParameterDefinition;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -21,9 +21,9 @@ import org.kohsuke.stapler.StaplerRequest2;
  * Time: 10:53 AM
  * To change this template use File | Settings | File Templates.
  */
-public class JavaParameterDefinition extends ParameterDefinition {
+public class JavaParameterDefinition extends SimpleParameterDefinition {
 
-    private static final Logger LOGGER = Logger.getLogger(JavaParameterValue.class.getName());
+    private static final Logger LOGGER = Logger.getLogger(JavaParameterDefinition.class.getName());
 
     public static final String DEFAULT_JDK = "(Default)";
     public static final String ALL_JDK = "(All)";
@@ -70,52 +70,17 @@ public class JavaParameterDefinition extends ParameterDefinition {
     }
 
     public List<String> getDisplayableJDKs() {
-        if (allowedJDKs.contains(ALL_JDK)) {
-
-            List<String> jdks = new ArrayList<String>();
-            jdks.add(DEFAULT_JDK);
-            jdks.addAll(getJDKSasStrings());
-
-            if (!jdks.contains(getDefaultJDK()) && getJDKSasStrings().contains(getDefaultJDK())) {
-                jdks.add(getDefaultJDK());
-            }
-
-            Collections.sort((jdks));
-
-            for (String jdk : jdks) {
-                if (!getAllowedJDKs().contains(jdk) && !jdk.equalsIgnoreCase(DEFAULT_JDK)) {
-                    LOGGER.log(
-                            Level.INFO,
-                            "[JDK Parameter]: " + jdk + " which was configured has been removed from Jenkins.");
+        List<String> jdks = getJDKNamesDefault();
+        if (!allowedJDKs.contains(ALL_JDK)) {
+            jdks.removeIf(jdk -> !allowedJDKs.contains(jdk) && !jdk.equals(defaultJDK));
+            for (String jdk : allowedJDKs) {
+                if (!jdks.contains(jdk)) {
+                    LOGGER.log(Level.INFO, "[JDK Parameter]: {0} is no longer configured in Jenkins.", jdk);
                 }
             }
-
-            return jdks;
-
-        } else {
-            List<String> jdks2 = new ArrayList<String>();
-            jdks2.addAll(allowedJDKs);
-
-            boolean shouldAddDefaultJDK = !jdks2.contains(getDefaultJDK())
-                    && (getJDKSasStrings().contains(getDefaultJDK())
-                            || getDefaultJDK().equals(DEFAULT_JDK));
-
-            if (shouldAddDefaultJDK) {
-                jdks2.add(getDefaultJDK());
-            }
-
-            Collections.sort((jdks2));
-
-            for (String jdk : jdks2) {
-                if (!getAllowedJDKs().contains(jdk) && !jdk.equalsIgnoreCase(DEFAULT_JDK)) {
-                    LOGGER.log(
-                            Level.INFO,
-                            "[JDK Parameter]: " + jdk + " which was configured has been removed from Jenkins.");
-                }
-            }
-
-            return jdks2;
         }
+        Collections.sort(jdks);
+        return jdks;
     }
 
     public String getDefaultJDK() {
@@ -139,16 +104,15 @@ public class JavaParameterDefinition extends ParameterDefinition {
 
     @Override
     public ParameterValue createValue(StaplerRequest2 req, JSONObject jo) {
-        final String name = jo.getString("name");
-        final String selectedJDK = jo.getString("selectedJDK");
-        return new JavaParameterValue(name, getDescription(), selectedJDK);
+        return createValue(jo.getString("selectedJDK"));
     }
 
     @Override
-    public ParameterValue createValue(StaplerRequest2 req) {
-        String name = (String) req.getAttribute("name");
-        String selectedJDK = (String) req.getAttribute("selectedJDK");
-        return new JavaParameterValue(name, getDescription(), selectedJDK);
+    public JavaParameterValue createValue(String value) {
+        if (!getDisplayableJDKs().contains(value)) {
+            throw new IllegalArgumentException("Invalid JDK selection for parameter " + getName());
+        }
+        return new JavaParameterValue(getName(), getDescription(), value);
     }
 
     @Extension
