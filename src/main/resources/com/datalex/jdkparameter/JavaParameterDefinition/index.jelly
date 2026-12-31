@@ -35,8 +35,12 @@ THE SOFTWARE.
             <input type="hidden" name="description" value="${it.description}" />
 
 
+            <j:set var="choices" value="${it.displayableJDKs}" />
+            <j:if test="${empty choices}">
+                <div class="error">No selectable JDK is installed. Check the JDKs configured for this job.</div>
+            </j:if>
             <select name="selectedJDK" style="width:100px; margin-left: 15px;">
-                <j:forEach var="aJDK" items="${it.displayableJDKs}" varStatus="loop">
+                <j:forEach var="aJDK" items="${choices}" varStatus="loop">
                     <j:choose>
                         <j:when test="${it.defaultJDK.equals(aJDK)}" >
                             <option value="${aJDK}" selected="selected">${aJDK}</option>

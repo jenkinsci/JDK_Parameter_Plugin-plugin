@@ -13,6 +13,7 @@ import java.util.logging.Logger;
 import jenkins.model.Jenkins;
 import net.sf.json.JSONObject;
 import org.kohsuke.stapler.DataBoundConstructor;
+import org.kohsuke.stapler.HttpResponses;
 import org.kohsuke.stapler.StaplerRequest2;
 
 /**
@@ -120,7 +121,13 @@ public class JavaParameterDefinition extends SimpleParameterDefinition {
 
     @Override
     public ParameterValue createValue(StaplerRequest2 req, JSONObject jo) {
-        return createValue(jo.getString("selectedJDK"));
+        try {
+            return createValue(jo.optString("selectedJDK"));
+        } catch (IllegalArgumentException e) {
+            // The selected installation may have been removed since the form was loaded.
+            throw HttpResponses.errorWithoutStack(
+                    400, "Select an available JDK. Check the JDKs configured for this job.");
+        }
     }
 
     @Override
