@@ -25,19 +25,27 @@ To use in a job:
 
 On the build parameters page, a dropdown list allows selecting which configured JDK should be used for that build.
 
-## Pipeline Usage Example
+Maven project jobs read the JDK from the job configuration. When a Maven project uses this parameter,
+its builds run one at a time so that each build uses its own selection. Freestyle builds can still run concurrently.
+
+## Pipeline example
+
+Configure a **JDK Parameter** named `buildJdk` in the job as described above.
+For this example, set the default and selectable values to named JDK installations, such as `jdk-17` and `jdk-21`.
+The `(Default)` option refers to the system Java and is not a tool name.
+
+In a Scripted Pipeline, `params.buildJdk` provides the selected name. Resolve the installation on the agent
+and use `withEnv` to set Java for the enclosed steps.
 
 ```groovy
-pipeline {
-    agent any
-    parameters {
-        jdk(name: 'JDK17')
-    }
-    stages {
-        stage('Check Java Version') {
-            steps {
-                sh 'java -version'
-            }
+node {
+    def home = tool name: params.buildJdk, type: 'hudson.model.JDK'
+    withEnv(["JAVA_HOME=${home}", "PATH+JDK=${home}/bin"]) {
+        if (isUnix()) {
+            sh 'java -version'
+        } else {
+            bat 'java -version'
         }
     }
 }
+```
