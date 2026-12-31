@@ -44,6 +44,28 @@ class JavaParameterDefinitionTest {
     }
 
     @Test
+    void rebuildUsesPreviousSelectionWithoutChangingTheJobDefault() {
+        var definition =
+                new JavaParameterDefinition("buildJdk", "Build JDK", JDK_11.getName(), List.of(JDK_17.getName()));
+        var previous = definition.createValue(JDK_17.getName());
+        var copy = (JavaParameterDefinition) definition.copyWithDefaultValue(previous);
+        assertThat(copy.getDefaultJDK(), is(JDK_17.getName()));
+        assertThat(copy.getDisplayableJDKs(), containsInAnyOrder(JDK_11.getName(), JDK_17.getName()));
+        assertThat(definition.getDefaultJDK(), is(JDK_11.getName()));
+    }
+
+    @Test
+    void rebuildIgnoresAnUnavailableOrDisallowedSelection() {
+        var definition =
+                new JavaParameterDefinition("buildJdk", "Build JDK", JDK_11.getName(), List.of(JDK_17.getName()));
+        var previous = definition.createValue(JDK_17.getName());
+        j.jenkins.setJDKs(List.of(JDK_11, JDK_21));
+        assertThat(definition.copyWithDefaultValue(previous), is(definition));
+        var disallowed = new JavaParameterValue("buildJdk", "Build JDK", JDK_21.getName());
+        assertThat(definition.copyWithDefaultValue(disallowed), is(definition));
+    }
+
+    @Test
     void cliBuildUsesNamedJDK() throws Exception {
         CaptureEnvironmentBuilder capture = new CaptureEnvironmentBuilder();
         FreeStyleProject project = createProject(capture);
