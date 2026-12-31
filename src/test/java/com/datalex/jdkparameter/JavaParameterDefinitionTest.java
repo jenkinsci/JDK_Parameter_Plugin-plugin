@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import hudson.cli.CLICommandInvoker;
@@ -13,6 +14,7 @@ import hudson.model.FreeStyleProject;
 import hudson.model.JDK;
 import hudson.model.ParametersDefinitionProperty;
 import hudson.model.Result;
+import hudson.model.StringParameterValue;
 import hudson.tasks.BuildTrigger;
 import java.util.List;
 import net.sf.json.JSONObject;
@@ -22,6 +24,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.jvnet.hudson.test.CaptureEnvironmentBuilder;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
@@ -41,6 +45,50 @@ class JavaParameterDefinitionTest {
     void setUp(JenkinsRule rule) {
         j = rule;
         j.jenkins.setJDKs(List.of(JDK_11, JDK_17, JDK_21, CURRENT));
+    }
+
+    @Test
+    void immutableChoicesCanBeSavedAndReloaded() throws Exception {
+        var project = j.createFreeStyleProject();
+        var definition = new JavaParameterDefinition("buildJdk", "Build JDK", JDK_11.getName(), List.of());
+        project.addProperty(new ParametersDefinitionProperty(definition));
+        j.configRoundtrip(project);
+        var saved = (JavaParameterDefinition)
+                project.getProperty(ParametersDefinitionProperty.class).getParameterDefinition("buildJdk");
+        assertThat(saved.getDisplayableJDKs(), containsInAnyOrder(JDK_11.getName()));
+        assertThat(saved.createValue("jdk-11").getSelectedJDK(), is("jdk-11"));
+    }
+
+    @Test
+    void validationTracksInstalledToolsWithoutChangingAllowedChoices() {
+        var definition = new JavaParameterDefinition("buildJdk", "", "jdk-11", List.of("jdk-17"));
+        j.jenkins.setJDKs(List.of(JDK_17, JDK_21));
+        assertThrows(IllegalArgumentException.class, () -> definition.createValue("jdk-11"));
+        assertThrows(IllegalArgumentException.class, () -> definition.createValue("jdk-21"));
+        assertThrows(IllegalArgumentException.class, () -> definition.createValue("(Default)"));
+        assertThrows(IllegalArgumentException.class, () -> definition.createValue((String) null));
+        j.jenkins.setJDKs(List.of(JDK_11, JDK_17));
+        for (String choice : definition.getDisplayableJDKs()) {
+            assertThat(definition.createValue(choice).getSelectedJDK(), is(choice));
+        }
+    }
+
+    @Test
+    void rebuildWithAllJDKsKeepsTheListDynamic() {
+        var definition = new JavaParameterDefinition(
+                "buildJdk", "Build JDK", JDK_11.getName(), List.of(JavaParameterDefinition.ALL_JDK));
+        var copy = definition.copyWithDefaultValue(definition.createValue(JDK_17.getName()));
+        j.jenkins.setJDKs(List.of(JDK_17, new JDK("jdk-25", "/my/jdk/25")));
+        assertThat(copy.getDefaultJDK(), is(JDK_17.getName()));
+        assertThat(copy.getDisplayableJDKs(), containsInAnyOrder("(Default)", "jdk-17", "jdk-25"));
+    }
+
+    @Test
+    void rebuildIgnoresParametersWithAnotherTypeOrName() {
+        var definition =
+                new JavaParameterDefinition("buildJdk", "Build JDK", JDK_11.getName(), List.of(JDK_17.getName()));
+        assertSame(definition, definition.copyWithDefaultValue(new StringParameterValue("buildJdk", "jdk-17")));
+        assertSame(definition, definition.copyWithDefaultValue(new JavaParameterValue("other", "", "jdk-17")));
     }
 
     @Test
@@ -153,10 +201,12 @@ class JavaParameterDefinitionTest {
         assertThat(downstream.getJDK(), is(JDK_21));
     }
 
-    @Test
-    void missingDefaultDoesNotOverrideProjectJDK() {
-        JavaParameterDefinition param =
-                new JavaParameterDefinition("buildJdk", "Build JDK", null, List.of(JavaParameterDefinition.ALL_JDK));
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = " ")
+    void missingDefaultDoesNotOverrideProjectJDK(String defaultJdk) {
+        JavaParameterDefinition param = new JavaParameterDefinition(
+                "buildJdk", "Build JDK", defaultJdk, List.of(JavaParameterDefinition.ALL_JDK));
         assertNull(param.getDefaultParameterValue());
     }
 
@@ -186,9 +236,10 @@ class JavaParameterDefinitionTest {
     }
 
     @Test
-    void testGetJDKSasStrings() {
+    void selectableJDKNamesOnlyIncludeInstalledTools() {
+        var definition = new JavaParameterDefinition("buildJdk", "", JDK_11.getName(), List.of(JDK_17.getName()));
         assertThat(
-                JavaParameterDefinition.getJDKSasStrings(),
+                definition.getSelectableJDKNames(),
                 containsInAnyOrder(JDK_11.getName(), JDK_17.getName(), JDK_21.getName(), CURRENT.getName()));
     }
 
