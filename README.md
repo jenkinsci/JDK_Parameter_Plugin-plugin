@@ -25,8 +25,13 @@ To use in a job:
 
 On the build parameters page, a dropdown list allows selecting which configured JDK should be used for that build.
 
-Maven project jobs read the JDK from the job configuration. When a Maven project uses this parameter,
-its builds run one at a time so that each build uses its own selection. Freestyle builds can still run concurrently.
+## Concurrent Maven builds
+
+Jenkins runs one build at a time for each **Maven project** that has a **JDK Parameter**, even if the job allows concurrent builds. A second request waits in the Jenkins queue without occupying an executor. It can start after the first build finishes and restores the job's JDK, including when the first build fails.
+
+Maven Integration reads the JDK from the job configuration. For example, suppose a job normally uses JDK 21 and two builds both request JDK 17. If they overlap, the first build can restore JDK 21 before the second launches Maven. The second build could then run with JDK 21. This is why the queue rule also applies when both requests select the same version.
+
+Other Maven projects can run at the same time. The rule does not apply to Maven projects without this parameter, Freestyle jobs (including Maven build steps), Matrix jobs or Pipelines.
 
 ## Pipeline example
 
