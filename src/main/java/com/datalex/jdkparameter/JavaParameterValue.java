@@ -4,8 +4,7 @@ import hudson.model.AbstractBuild;
 import hudson.model.JDK;
 import hudson.model.ParameterValue;
 import hudson.tasks.BuildWrapper;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import jenkins.model.Jenkins;
 import org.kohsuke.stapler.DataBoundConstructor;
 
 /**
@@ -16,8 +15,6 @@ import org.kohsuke.stapler.DataBoundConstructor;
  * To change this template use File | Settings | File Templates.
  */
 public class JavaParameterValue extends ParameterValue {
-
-    private static final Logger LOGGER = Logger.getLogger(JavaParameterValue.class.getName());
 
     private String selectedJDK;
 
@@ -37,34 +34,24 @@ public class JavaParameterValue extends ParameterValue {
 
     @Override
     public BuildWrapper createBuildWrapper(AbstractBuild<?, ?> build) {
-        JDK selected = null;
-        String originalJDK = null;
-        boolean jdkIsAvailable = false;
-        selected = new JDK(JavaParameterDefinition.DEFAULT_JDK, null);
-
-        for (JDK jdk : jenkins.model.Jenkins.getInstance().getJDKs()) {
-            if (jdk.getName().equalsIgnoreCase(selectedJDK)) {
-                selected = jdk;
-                jdkIsAvailable = true;
-                break;
+        if (selectedJDK == null || selectedJDK.isBlank()) {
+            return null;
+        }
+        JDK selected = Jenkins.get().getJDK(selectedJDK);
+        if (selected == null && !JavaParameterDefinition.DEFAULT_JDK.equals(selectedJDK)) {
+            // Preserve case-insensitive matching for values saved by earlier versions.
+            for (JDK jdk : Jenkins.get().getJDKs()) {
+                if (jdk.getName().equalsIgnoreCase(selectedJDK)) {
+                    selected = jdk;
+                    break;
+                }
             }
         }
-
-        if (selectedJDK.equals(JavaParameterDefinition.DEFAULT_JDK)) {
-            jdkIsAvailable = true;
-        }
-
-        try {
-            originalJDK = build.getProject().getJDK() == null
-                    ? JavaParameterDefinition.DEFAULT_JDK
-                    : build.getProject().getJDK().getName();
-            build.getProject().setJDK(selected);
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "[JDK Parameter]: Could not set the JDK", e);
-        }
+        JDK original = build.getProject().getJDK();
         JavaParameterBuildWrapper wrapper = new JavaParameterBuildWrapper();
-        wrapper.setOriginalJDK(originalJDK);
-        wrapper.setJdkIsAvailable(jdkIsAvailable);
+        wrapper.setOriginalJDK(original == null ? JavaParameterDefinition.DEFAULT_JDK : original.getName());
+        wrapper.setJdkIsAvailable(selected != null || JavaParameterDefinition.DEFAULT_JDK.equals(selectedJDK));
+        wrapper.setSelectedJDK(selected);
         return wrapper;
     }
 }

@@ -2,15 +2,18 @@ package com.datalex.jdkparameter;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import hudson.model.FreeStyleBuild;
 import hudson.model.FreeStyleProject;
 import hudson.model.JDK;
+import hudson.model.ParametersDefinitionProperty;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.JenkinsRule;
+import org.jvnet.hudson.test.TestBuilder;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
 @WithJenkins
@@ -35,6 +38,25 @@ class JavaParameterValueTest {
         projectJDK = JDK_21;
         project.setJDK(projectJDK);
         build = j.buildAndAssertSuccess(project);
+    }
+
+    @Test
+    void selectionAffectsOnlyTheRunningBuild() throws Exception {
+        project.addProperty(new ParametersDefinitionProperty(new JavaParameterDefinition(
+                "buildJdk", "Build JDK", JDK_17.getName(), List.of(JavaParameterDefinition.ALL_JDK))));
+        project.getBuildersList().add(TestBuilder.of((run, launcher, listener) -> {
+            assertThat(run.getEnvironment(listener).get("JAVA_HOME"), is(JDK_17.getHome()));
+            assertThat(run.getProject().getJDK(), is(projectJDK));
+        }));
+        j.buildAndAssertSuccess(project);
+        assertThat(project.getJDK(), is(projectJDK));
+    }
+
+    @Test
+    void missingSelectionKeepsProjectJDK() {
+        var value = new JavaParameterValue("buildJdk", "Build JDK", null);
+        assertNull(value.createBuildWrapper(build));
+        assertThat(project.getJDK(), is(projectJDK));
     }
 
     @Test

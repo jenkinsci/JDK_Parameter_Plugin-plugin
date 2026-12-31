@@ -88,6 +88,21 @@ public class JavaParameterDefinition extends SimpleParameterDefinition {
     }
 
     @Override
+    public JavaParameterDefinition copyWithDefaultValue(ParameterValue value) {
+        if (!(value instanceof JavaParameterValue previous) || !getName().equals(value.getName())) {
+            return this;
+        }
+        String selection = previous.getSelectedJDK();
+        List<String> choices = getDisplayableJDKs();
+        if (!choices.contains(selection)) {
+            return this;
+        }
+        // An explicitly configured default can be selectable even when not in allowedJDKs.
+        return new JavaParameterDefinition(
+                getName(), getDescription(), selection, allowedJDKs.contains(ALL_JDK) ? allowedJDKs : choices);
+    }
+
+    @Override
     public JavaParameterValue getDefaultParameterValue() {
         if (defaultJDK == null || defaultJDK.isBlank()) {
             return null;

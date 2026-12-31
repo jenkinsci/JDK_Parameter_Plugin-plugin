@@ -2,10 +2,13 @@ package com.datalex.jdkparameter;
 
 import hudson.Launcher;
 import hudson.model.AbstractBuild;
+import hudson.model.Build;
 import hudson.model.BuildListener;
 import hudson.model.JDK;
+import hudson.model.Node;
 import hudson.tasks.BuildWrapper;
 import java.io.IOException;
+import java.util.Map;
 
 /**
  * Created with IntelliJ IDEA.
@@ -18,6 +21,11 @@ public class JavaParameterBuildWrapper extends BuildWrapper {
 
     private String originalJDK;
     private boolean jdkIsAvailable;
+    private JDK selectedJDK;
+
+    void setSelectedJDK(JDK selectedJDK) {
+        this.selectedJDK = selectedJDK;
+    }
 
     public String getOriginalJDK() {
         return originalJDK;
@@ -37,27 +45,39 @@ public class JavaParameterBuildWrapper extends BuildWrapper {
 
     @Override
     public Environment setUp(AbstractBuild build, Launcher launcher, BuildListener listener)
-            throws IOException, InterruptedException, IOException {
-
-        return new Environment() {
-
-            @Override
-            public boolean tearDown(hudson.model.AbstractBuild build, hudson.model.BuildListener listener)
-                    throws java.io.IOException, java.lang.InterruptedException {
-                JDK original = null;
-                for (JDK jdk : jenkins.model.Jenkins.getInstance().getJDKs()) {
-                    if (jdk.getName().equalsIgnoreCase(getOriginalJDK())) {
-                        original = jdk;
-                        break;
+            throws IOException, InterruptedException {
+        if (!jdkIsAvailable) {
+            listener.getLogger().println("[JDK Parameter]: The selected JDK is not available.");
+            return new Environment() {};
+        }
+        if (build instanceof Build<?, ?>) {
+            // Freestyle jobs can run concurrently, and matrix configurations cannot be modified.
+            Node node = build.getBuiltOn();
+            JDK jdk = selectedJDK != null && node != null ? selectedJDK.forNode(node, listener) : selectedJDK;
+            boolean hasProjectJDK = build.getProject().getJDK() != null;
+            return new Environment() {
+                @Override
+                public void buildEnvVars(Map<String, String> env) {
+                    if (jdk != null) {
+                        jdk.buildEnvVars(env);
+                    } else if (hasProjectJDK) {
+                        // The system default must not inherit a JDK configured on the job.
+                        env.remove("JAVA_HOME");
+                        env.remove("PATH+JDK");
                     }
                 }
-                if (!jdkIsAvailable) {
-                    listener.getLogger().println("[JDK Parameter]: The selected JDK is not available.");
-                }
+            };
+        }
 
+        // Maven module sets launch their agent using the project's JDK directly.
+        JDK original = build.getProject().getJDK();
+        JDK systemDefault = new JDK(JavaParameterDefinition.DEFAULT_JDK, null);
+        build.getProject().setJDK(selectedJDK == null ? systemDefault : selectedJDK);
+        return new Environment() {
+            @Override
+            public boolean tearDown(AbstractBuild build, BuildListener listener) throws IOException {
+                build.getProject().setJDK(original == null ? systemDefault : original);
                 listener.getLogger().println("[JDK Parameter]: Restored job JDK");
-                original = (original == null ? new JDK("(Default)", null) : original);
-                build.getProject().setJDK(original);
                 return true;
             }
         };
