@@ -1,5 +1,6 @@
 package com.datalex.jdkparameter;
 
+import hudson.BulkChange;
 import hudson.Launcher;
 import hudson.model.AbstractBuild;
 import hudson.model.Build;
@@ -70,13 +71,25 @@ public class JavaParameterBuildWrapper extends BuildWrapper {
         }
 
         // Maven module sets launch their agent using the project's JDK directly.
-        JDK original = build.getProject().getJDK();
+        var project = build.getProject();
+        JDK original = project.getJDK();
         JDK systemDefault = new JDK(JavaParameterDefinition.DEFAULT_JDK, null);
-        build.getProject().setJDK(selectedJDK == null ? systemDefault : selectedJDK);
+        // Maven also saves the project when it discovers the root module. Defer those
+        // saves until teardown so they include the module but not the build's JDK.
+        BulkChange change = new BulkChange(project);
+        try {
+            project.setJDK(selectedJDK == null ? systemDefault : selectedJDK);
+        } catch (IOException | RuntimeException | Error e) {
+            change.abort();
+            throw e;
+        }
         return new Environment() {
             @Override
             public boolean tearDown(AbstractBuild build, BuildListener listener) throws IOException {
-                build.getProject().setJDK(original == null ? systemDefault : original);
+                try (change) {
+                    project.setJDK(original == null ? systemDefault : original);
+                    change.commit();
+                }
                 listener.getLogger().println("[JDK Parameter]: Restored job JDK");
                 return true;
             }
