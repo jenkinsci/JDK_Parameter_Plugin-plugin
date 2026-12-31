@@ -4,6 +4,7 @@ import hudson.model.AbstractBuild;
 import hudson.model.JDK;
 import hudson.model.ParameterValue;
 import hudson.tasks.BuildWrapper;
+import java.util.Objects;
 import jenkins.model.Jenkins;
 import org.kohsuke.stapler.DataBoundConstructor;
 
@@ -30,6 +31,16 @@ public class JavaParameterValue extends ParameterValue {
 
     public void setSelectedJDK(String selectedJDK) {
         this.selectedJDK = selectedJDK;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return super.equals(other) && Objects.equals(selectedJDK, ((JavaParameterValue) other).selectedJDK);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(super.hashCode(), selectedJDK);
     }
 
     @Override
