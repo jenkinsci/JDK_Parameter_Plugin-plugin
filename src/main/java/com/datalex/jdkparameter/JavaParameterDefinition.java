@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import jenkins.model.Jenkins;
 import net.sf.json.JSONObject;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.StaplerRequest2;
@@ -37,7 +38,7 @@ public class JavaParameterDefinition extends SimpleParameterDefinition {
         if (allowedJDKs.contains(ALL_JDK)) {
             this.allowedJDKs = Arrays.asList(ALL_JDK);
         } else {
-            this.allowedJDKs = allowedJDKs;
+            this.allowedJDKs = new ArrayList<>(allowedJDKs);
         }
     }
 
@@ -57,7 +58,7 @@ public class JavaParameterDefinition extends SimpleParameterDefinition {
     }
 
     protected static List<String> getJDKSasStrings() {
-        List<JDK> jdkList = jenkins.model.Jenkins.getInstance().getJDKs();
+        List<JDK> jdkList = Jenkins.get().getJDKs();
         List<String> result = new ArrayList<String>();
         for (JDK jdk : jdkList) {
             result.add(jdk.getName());
@@ -69,14 +70,16 @@ public class JavaParameterDefinition extends SimpleParameterDefinition {
         return allowedJDKs;
     }
 
+    private boolean isAllowed(String name) {
+        return name.equals(defaultJDK) || allowedJDKs.contains(ALL_JDK) || allowedJDKs.contains(name);
+    }
+
     public List<String> getDisplayableJDKs() {
         List<String> jdks = getJDKNamesDefault();
-        if (!allowedJDKs.contains(ALL_JDK)) {
-            jdks.removeIf(jdk -> !allowedJDKs.contains(jdk) && !jdk.equals(defaultJDK));
-            for (String jdk : allowedJDKs) {
-                if (!jdks.contains(jdk)) {
-                    LOGGER.log(Level.INFO, "[JDK Parameter]: {0} is no longer configured in Jenkins.", jdk);
-                }
+        jdks.removeIf(jdk -> !isAllowed(jdk));
+        for (String jdk : allowedJDKs) {
+            if (!ALL_JDK.equals(jdk) && !jdks.contains(jdk)) {
+                LOGGER.log(Level.INFO, "[JDK Parameter]: {0} is no longer configured in Jenkins.", jdk);
             }
         }
         Collections.sort(jdks);
@@ -112,9 +115,7 @@ public class JavaParameterDefinition extends SimpleParameterDefinition {
 
     // gets the list of JDKs to put in "selectable JDKs" array in job config, includes the base JDKs from jenkins
     public List<String> getSelectableJDKNames() {
-        List<String> result = getJDKSasStrings();
-
-        return result;
+        return getJDKSasStrings();
     }
 
     @Override
@@ -124,7 +125,9 @@ public class JavaParameterDefinition extends SimpleParameterDefinition {
 
     @Override
     public JavaParameterValue createValue(String value) {
-        if (!getDisplayableJDKs().contains(value)) {
+        if (value == null
+                || !isAllowed(value)
+                || (!DEFAULT_JDK.equals(value) && Jenkins.get().getJDK(value) == null)) {
             throw new IllegalArgumentException("Invalid JDK selection for parameter " + getName());
         }
         return new JavaParameterValue(getName(), getDescription(), value);
