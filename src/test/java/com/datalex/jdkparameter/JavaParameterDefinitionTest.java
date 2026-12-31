@@ -5,9 +5,11 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import hudson.cli.CLICommandInvoker;
 import hudson.model.FreeStyleProject;
@@ -138,6 +140,28 @@ class JavaParameterDefinitionTest {
         j.waitUntilNoActivity();
         j.assertBuildStatusSuccess(project.getLastBuild());
         assertThat(capture.getEnvVars().get("JAVA_HOME"), is(expectedHome));
+    }
+
+    @Test
+    void removingTheOnlyAllowedJDKExplainsWhyTheBuildCannotStart() throws Exception {
+        var job = j.createFreeStyleProject();
+        job.addProperty(new ParametersDefinitionProperty(
+                new JavaParameterDefinition("buildJdk", "", "jdk-17", List.of("jdk-17"))));
+        try (var client = j.createWebClient()) {
+            client.getOptions().setThrowExceptionOnFailingStatusCode(false);
+            String url = job.getUrl() + "build?delay=0sec";
+            var stale = client.goTo(url);
+            j.jenkins.setJDKs(List.of(JDK_21));
+            var staleResponse = j.submit(stale.getFormByName("parameters"));
+            assertThat(staleResponse.getWebResponse().getStatusCode(), is(400));
+
+            var page = client.goTo(url);
+            assertTrue(page.asNormalizedText().contains("No selectable JDK is installed"));
+            var response = j.submit(page.getFormByName("parameters"));
+            assertThat(response.getWebResponse().getStatusCode(), is(400));
+        }
+        assertFalse(job.isInQueue());
+        assertNull(job.getLastBuild());
     }
 
     @Test
