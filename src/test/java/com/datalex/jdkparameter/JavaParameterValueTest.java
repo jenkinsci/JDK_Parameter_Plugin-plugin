@@ -126,10 +126,14 @@ class JavaParameterValueTest {
         };
         try (var listener = new StreamBuildListener(OutputStream.nullOutputStream(), StandardCharsets.UTF_8)) {
             var system = new JavaParameterValue("buildJdk", "", JavaParameterDefinition.DEFAULT_JDK);
+            String originalConfig = project.getConfigFile().asString();
             var environment = system.createBuildWrapper(run).setUp(run, null, listener);
             assertNull(project.getJDK());
+            project.save();
+            assertThat(project.getConfigFile().asString(), is(originalConfig));
             environment.tearDown(run, listener);
             assertThat(project.getJDK(), is(projectJDK));
+            assertThat(project.getConfigFile().asString(), is(originalConfig));
 
             project.setJDK(new JDK(JavaParameterDefinition.DEFAULT_JDK, null));
             var named = new JavaParameterValue("buildJdk", "", JDK_17.getName());
