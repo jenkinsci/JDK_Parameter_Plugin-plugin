@@ -34,6 +34,11 @@ public class JavaParameterValue extends ParameterValue {
     }
 
     @Override
+    public String getValue() {
+        return selectedJDK;
+    }
+
+    @Override
     public boolean equals(Object other) {
         return super.equals(other) && Objects.equals(selectedJDK, ((JavaParameterValue) other).selectedJDK);
     }
